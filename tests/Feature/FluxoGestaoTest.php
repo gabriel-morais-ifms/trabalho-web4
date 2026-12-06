@@ -132,7 +132,12 @@ class FluxoGestaoTest extends TestCase
         $this->get('/venda/finalizar/'.$venda->id)->assertRedirect('conta_receber/listar');
         $this->assertCount(2, Conta_receber::all());
 
-        $this->get('/conta_receber/relatorio?inicio=2026-12-01&fim=2026-12-31')->assertOk();
+        $this->get('/conta_receber/relatorio?inicio=2026-12-02&fim=2026-12-02')
+            ->assertOk()
+            ->assertSee('V1');
+        $this->get('/conta_receber/relatorio?inicio=2026-12-03&fim=2026-12-03')
+            ->assertOk()
+            ->assertDontSee('V1');
         $this->get('/')->assertOk();
         $this->get('/produto/listar')->assertOk();
         $this->get('/conta_pagar/baixar/'.Conta_pagar::first()->id)->assertRedirect('conta_pagar/listar');

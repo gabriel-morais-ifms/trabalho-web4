@@ -90,7 +90,7 @@ php artisan tinker --execute="App\Models\User::create(['name' => 'Administrador'
 
 O `npm install` não é necessário. As telas do sistema usam o CSS que já está em `public/css`.
 
-O e-mail da venda não sai para uma caixa de correio. Com `MAIL_MAILER=log`, ele é gravado em `storage/logs/laravel.log`.
+O e-mail da venda sai pela conta configurada em `MAIL_USERNAME` no arquivo `.env`. Esse arquivo não vai no clone. Quem clonar o projeto precisa colocar o próprio e-mail, a senha de app do Gmail e `MAIL_MAILER=smtp`.
 
 Para encerrar o servidor, volte no terminal e pressione `Ctrl+C`.
 

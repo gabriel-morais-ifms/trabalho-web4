@@ -28,9 +28,11 @@ class ContaReceberController extends Controller
         $inicio = $request->inicio ?? date('Y-m-01');
         $fim = $request->fim ?? date('Y-m-d');
 
-        $contas = Conta_receber::whereHas('venda', function ($query) use ($inicio, $fim) {
-            $query->whereBetween('data', [$inicio, $fim]);
-        })->with('cliente', 'venda')->orderBy('data_vencimento')->get();
+        $periodo = function ($query) use ($inicio, $fim) {
+            $query->whereDate('data', '>=', $inicio)->whereDate('data', '<=', $fim);
+        };
+
+        $contas = Conta_receber::whereHas('venda', $periodo)->with('cliente', 'venda')->orderBy('data_vencimento')->get();
 
         $hoje = date('Y-m-d');
         $vencidos = 0;
@@ -47,9 +49,7 @@ class ContaReceberController extends Controller
             }
         }
 
-        $lista = Conta_receber::whereHas('venda', function ($query) use ($inicio, $fim) {
-            $query->whereBetween('data', [$inicio, $fim]);
-        })->with('cliente', 'venda')->orderBy('data_vencimento')->paginate(10)->withQueryString();
+        $lista = Conta_receber::whereHas('venda', $periodo)->with('cliente', 'venda')->orderBy('data_vencimento')->paginate(10)->withQueryString();
 
         return view('relatorio_conta_receber', compact('inicio', 'fim', 'vencidos', 'a_vencer', 'pagos', 'lista'));
     }
