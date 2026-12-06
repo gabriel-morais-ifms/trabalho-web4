@@ -1,58 +1,116 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Gestão Comercial
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Sistema de compras e vendas. A loja compra produto de fornecedor, guarda no estoque com um preço de venda, vende para cliente e acompanha o que ainda tem que pagar e o que ainda tem que receber.
 
-## About Laravel
+O banco é SQLite. O acesso usa o Laravel Breeze. As listagens paginam de 10 em 10.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Como as partes se relacionam
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+O produto fica no centro. A categoria só define o preço de venda. A compra aumenta o estoque e troca o custo. A venda lê esse preço e diminui o estoque. A forma de pagamento não mexe no produto: ela divide o total da compra ou da venda em contas. A baixa encerra a conta. O relatório só lê as contas a receber.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+| Parte | Para que serve | Liga com |
+| --- | --- | --- |
+| Categoria | Guarda a margem de lucro do grupo de produtos | Produto |
+| Produto | O que entra e sai do estoque: custo, preço de venda, quantidade e arquivo | Categoria, item de compra, item de venda |
+| Fornecedor | De quem a loja compra | Compra e conta a pagar |
+| Cliente | Para quem a loja vende. O e-mail recebe os dados da venda | Venda e conta a receber |
+| Forma de pagamento | Descrição e número de parcelas. Cada item tem a porcentagem e o dia do vencimento | Compra e venda |
+| Compra | Entrada de mercadoria: documento, fornecedor, data e itens | Produto e contas a pagar |
+| Venda | Saída de mercadoria: documento, cliente, data e itens | Produto e contas a receber |
+| Conta a pagar | Parcela que a loja ainda deve ao fornecedor | Compra |
+| Conta a receber | Parcela que o cliente ainda deve à loja | Venda |
+| Relatório | Soma das contas a receber de vendas feitas em um período | Conta a receber |
 
-## Learning Laravel
+Exemplo: Mouse da categoria Informática, margem 40%, comprado a R$ 80. O preço de venda fica R$ 112. Uma compra de 2 unidades totaliza R$ 160 e soma 2 no estoque. Na forma 50% no dia 0 e 50% no dia 30, nascem duas contas a pagar de R$ 80. Uma venda de 3 unidades sai a R$ 112 cada, total R$ 336, tira 3 do estoque e gera duas contas a receber de R$ 168.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Regras de negócio
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+O preço de venda não é digitado. Ele é o custo vezes a margem da categoria.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```php
+$produto->valor_venda = round($produto->valor_compra * (1 + $categoria->margem_lucro / 100), 2);
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Arquivo: `app/Http/Controllers/ProdutoController.php`, método `salvar`.
 
-## Contributing
+Ao alterar a margem, o preço de venda de todos os produtos daquela categoria é recalculado. O custo de cada um permanece.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Arquivo: `app/Http/Controllers/CategoriaController.php`, método `salvar`.
 
-## Code of Conduct
+Ao salvar um item de compra, o estoque sobe, o valor de compra do produto passa a ser o valor unitário da compra e o preço de venda é recalculado.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Arquivo: `app/Http/Controllers/CompraController.php`, método `salvarItem`.
 
-## Security Vulnerabilities
+Ao salvar um item de venda, o valor unitário é o `valor_venda` do produto e o estoque desce. Se a quantidade for maior que o estoque, o item não é gravado.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Arquivo: `app/Http/Controllers/VendaController.php`, método `salvarItem`.
 
-## License
+Finalizar a compra cria uma conta a pagar para cada item da forma de pagamento. O vencimento é a data da compra mais o dia da parcela. O valor é o total da compra vezes a porcentagem.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Arquivo: `app/Http/Controllers/CompraController.php`, método `finalizar`.
+
+Finalizar a venda faz o mesmo nas contas a receber e envia um e-mail ao cliente com os dados da venda.
+
+Arquivo: `app/Http/Controllers/VendaController.php`, método `finalizar`. O texto do e-mail está em `resources/views/email_venda.blade.php`.
+
+A baixa grava a data de pagamento. Na conta a pagar, a situação passa para `Pago`.
+
+Arquivos: `app/Http/Controllers/ContaPagarController.php` e `app/Http/Controllers/ContaReceberController.php`, método `baixar`.
+
+O relatório filtra pela data da venda, não pela data de vencimento. Uma conta com data de pagamento entra em pagos. Sem pagamento e com vencimento anterior a hoje, entra em não pagos vencidos. O restante entra em não pagos a vencer.
+
+Arquivo: `app/Http/Controllers/ContaReceberController.php`, método `relatorio`.
+
+Depois de finalizar, os itens da compra ou da venda não podem mais ser alterados, porque as contas já foram geradas.
+
+## Como executar depois de clonar
+
+É preciso ter PHP 8.3 ou mais novo e o Composer instalados. Na pasta `projeto`:
+
+```powershell
+composer install
+copy .env.example .env
+php artisan key:generate
+New-Item database\database.sqlite -ItemType File
+php artisan migrate
+php artisan storage:link
+php artisan serve
+```
+
+Abra [http://127.0.0.1:8000](http://127.0.0.1:8000). O banco nasce vazio, então crie a conta em **Register** e entre com ela.
+
+Para criar o usuário usado na apresentação:
+
+```powershell
+php artisan tinker --execute="App\Models\User::create(['name' => 'Administrador', 'email' => 'admin@email.com', 'password' => '12345678']);"
+```
+
+- E-mail: `admin@email.com`
+- Senha: `12345678`
+
+O `npm install` não é necessário. As telas do sistema usam o CSS que já está em `public/css`.
+
+O e-mail da venda não sai para uma caixa de correio. Com `MAIL_MAILER=log`, ele é gravado em `storage/logs/laravel.log`.
+
+Para encerrar o servidor, volte no terminal e pressione `Ctrl+C`.
+
+## Como executar se o projeto já está configurado
+
+Na pasta `projeto`:
+
+```powershell
+php artisan serve
+```
+
+Abra [http://127.0.0.1:8000](http://127.0.0.1:8000) e entre com o usuário já cadastrado.
+
+## Como testar o fluxo
+
+1. Cadastre uma categoria com margem, por exemplo Informática com 40%.
+2. Cadastre um produto nessa categoria, com valor de compra e estoque, e anexe um arquivo. O valor de venda aparece calculado na listagem.
+3. Altere a margem da categoria e confira o novo valor de venda do produto.
+4. Cadastre um cliente, um fornecedor e uma forma de pagamento com dois itens, por exemplo 50% no dia 0 e 50% no dia 30.
+5. Grave uma compra, inclua o produto e clique em **Finalizar**. O estoque sobe, o custo e o preço de venda mudam, e surgem as contas a pagar.
+6. Grave uma venda do mesmo produto e finalize. O estoque desce, surgem as contas a receber e o e-mail fica em `storage/logs/laravel.log`.
+7. Dê baixa em uma conta a pagar e em uma conta a receber.
+8. Em **Relatórios**, filtre pela data da venda. Os totais separam não pagos vencidos, não pagos a vencer e pagos.
